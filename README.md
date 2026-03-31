@@ -180,17 +180,3 @@ entreradar/
 - [ ] **Geohashing** — swap bounding box queries for `geofire-common` geohash queries for better scalability
 
 ---
-
-## Common issues
-
-**"Missing or insufficient permissions"**  
-→ Your Firestore security rules haven't been published yet. Go to Firebase Console → Firestore → Rules and paste the rules from `firestore.rules`.
-
-**"Failed to get location"**  
-→ Browsers only allow GPS on HTTPS. On localhost it works; on Vercel it works. Never works on plain `http://`.
-
-**Notifications not firing**  
-→ Click "Allow" on the notification prompt. If you dismissed it, go to browser Settings → Site permissions → Notifications → allow your domain.
-
-**Firestore index error in console**  
-→ The composite index hasn't been created yet. Run `firebase deploy --only firestore:indexes` or click the link in the console error — it takes you directly to create it.
