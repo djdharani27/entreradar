@@ -68,3 +68,24 @@
   padding: 28px 0;
   line-height: 1.6;
 }
+
+
+.socials {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.socialLink {
+  font-size: 0.68rem;
+  font-family: monospace;
+  color: #22d3ee;
+  text-decoration: none;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 4px;
+  padding: 0.1rem 0.35rem;
+  transition: border-color 0.15s;
+}
+.socialLink:hover { border-color: #22d3ee; }

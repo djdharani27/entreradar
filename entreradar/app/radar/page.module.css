@@ -215,3 +215,17 @@
   padding: 0;
   text-decoration: underline;
 }
+
+
+.editBtn {
+  background: transparent;
+  border: 1px solid #1e293b;
+  border-radius: 20px;
+  color: #64748b;
+  font-size: 0.7rem;
+  padding: 0.25rem 0.65rem;
+  cursor: pointer;
+  font-family: monospace;
+  transition: border-color 0.15s, color 0.15s;
+}
+.editBtn:hover { border-color: #22d3ee; color: #22d3ee; }

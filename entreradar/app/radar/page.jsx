@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
+import { useAuth } from "@/hooks/useAuth";
+import { signOutUser } from "@/lib/firebase";
 import { useLocation } from "@/hooks/useLocation";
 import { useNearby } from "@/hooks/useNearby";
 import NearbyList from "@/components/NearbyList";
+import EditProfileModal from "@/components/EditProfileModal";
 import styles from "./page.module.css";
 
-// RadarCanvas uses requestAnimationFrame — disable SSR
 const RadarCanvas = dynamic(() => import("@/components/RadarCanvas"), { ssr: false });
 
 const RANGE_MIN = 100;
@@ -17,19 +19,19 @@ const RANGE_DEFAULT = 1000;
 
 export default function RadarPage() {
   const router = useRouter();
-  const [profile, setProfile] = useState(null);
+  const { user, profile, loading, refreshProfile } = useAuth();
   const [rangeMeters, setRangeMeters] = useState(RANGE_DEFAULT);
   const [notifGranted, setNotifGranted] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
 
-  // Load profile from sessionStorage (set on register page)
+  // Auth guard
   useEffect(() => {
-    const name = sessionStorage.getItem("er_name");
-    const role = sessionStorage.getItem("er_role");
-    if (!name) { router.replace("/"); return; }
-    setProfile({ name, role: role || "entrepreneur" });
-  }, [router]);
+    if (loading) return;
+    if (!user) { router.replace("/"); return; }
+    if (!profile) { router.replace("/setup"); return; }
+  }, [user, profile, loading, router]);
 
-  // Request notification permission once
+  // Notification permission
   useEffect(() => {
     if (typeof window === "undefined" || !("Notification" in window)) return;
     if (Notification.permission === "granted") { setNotifGranted(true); return; }
@@ -38,12 +40,13 @@ export default function RadarPage() {
     }
   }, []);
 
-  // GPS + Firestore write
-  const { lat, lng, error: locError, uid } = useLocation(profile);
+  const { lat, lng, error: locError } = useLocation(profile);
+  const { nearby } = useNearby({ lat, lng, uid: user?.uid }, rangeMeters);
 
-  // Real-time nearby entrepreneurs
-  const user = { lat, lng, uid };
-  const { nearby } = useNearby(user, rangeMeters);
+  async function handleSignOut() {
+    await signOutUser();
+    router.replace("/");
+  }
 
   const rangeLabel =
     rangeMeters < 1000
@@ -52,34 +55,32 @@ export default function RadarPage() {
 
   const isEntrepreneur = profile?.role === "entrepreneur";
 
-  if (!profile) return null; // redirect in progress
+  if (loading || !profile) return null;
 
   return (
     <main className={styles.main}>
-      {/* Header */}
       <header className={styles.header}>
         <span className={styles.brand}>ENTRERADAR</span>
-        <div className={`${styles.pill} ${isEntrepreneur ? styles.pillGreen : styles.pillAmber}`}>
-          <span className={styles.pillDot} />
-          {isEntrepreneur ? "BROADCASTING" : "SCANNING"}
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          <div className={`${styles.pill} ${isEntrepreneur ? styles.pillGreen : styles.pillAmber}`}>
+            <span className={styles.pillDot} />
+            {isEntrepreneur ? "BROADCASTING" : "SCANNING"}
+          </div>
+          <button className={styles.editBtn} onClick={() => setShowEdit(true)}>
+            ✎ profile
+          </button>
         </div>
       </header>
 
-      {/* Error banner */}
-      {locError && (
-        <div className={styles.errorBanner}>⚠ {locError}</div>
-      )}
+      {locError && <div className={styles.errorBanner}>⚠ {locError}</div>}
 
-      {/* Notification prompt */}
       {!notifGranted && !locError && (
         <div className={styles.notifBanner}>
           Enable notifications to get alerted when an entrepreneur is nearby.
           <button
             className={styles.notifBtn}
             onClick={() =>
-              Notification.requestPermission().then((p) =>
-                setNotifGranted(p === "granted")
-              )
+              Notification.requestPermission().then((p) => setNotifGranted(p === "granted"))
             }
           >
             Allow
@@ -87,34 +88,22 @@ export default function RadarPage() {
         </div>
       )}
 
-      {/* Radar */}
       <div className={styles.radarWrap}>
         <div className={styles.radarCanvas}>
-          <RadarCanvas
-            userLat={lat}
-            userLng={lng}
-            peers={nearby}
-            rangeMeters={rangeMeters}
-          />
+          <RadarCanvas userLat={lat} userLng={lng} peers={nearby} rangeMeters={rangeMeters} />
         </div>
         <div className={styles.coords}>
-          {lat
-            ? `${lat.toFixed(5)}, ${lng.toFixed(5)}`
-            : "acquiring signal..."}
+          {lat ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : "acquiring signal..."}
         </div>
       </div>
 
-      {/* Range slider */}
       <div className={styles.sliderWrap}>
         <div className={styles.sliderHeader}>
           <span className={styles.sliderLabel}>// detection range</span>
           <span className={styles.sliderValue}>{rangeLabel}</span>
         </div>
         <input
-          type="range"
-          min={RANGE_MIN}
-          max={RANGE_MAX}
-          step={100}
+          type="range" min={RANGE_MIN} max={RANGE_MAX} step={100}
           value={rangeMeters}
           onChange={(e) => setRangeMeters(Number(e.target.value))}
           className={styles.slider}
@@ -124,7 +113,6 @@ export default function RadarPage() {
         </div>
       </div>
 
-      {/* Nearby list */}
       <div className={styles.listSection}>
         <div className={styles.listHeader}>
           // nearby entrepreneurs
@@ -135,16 +123,21 @@ export default function RadarPage() {
         <NearbyList nearby={nearby} />
       </div>
 
-      {/* Footer */}
       <div className={styles.footer}>
         hello, {profile.name} ·{" "}
-        <button
-          className={styles.logoutBtn}
-          onClick={() => { sessionStorage.clear(); router.replace("/"); }}
-        >
-          leave radar
+        <button className={styles.logoutBtn} onClick={handleSignOut}>
+          sign out
         </button>
       </div>
+
+      {showEdit && (
+        <EditProfileModal
+          user={user}
+          profile={profile}
+          onClose={() => setShowEdit(false)}
+          onSaved={refreshProfile}
+        />
+      )}
     </main>
   );
 }
